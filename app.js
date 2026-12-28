@@ -9,6 +9,7 @@
   const DATA = window.CATALOG_DATA;
   const STORAGE_DRAFT_KEY = 'mrc_invoice_current_draft_v1';
   const STORAGE_SAVED_KEY = 'mrc_invoice_saved_bills_v1';
+  const STORAGE_SHEETS_KEY = 'mrc_invoice_sheets_cfg_v1';
 
   const $ = (id) => document.getElementById(id);
 
@@ -442,6 +443,164 @@
     }
   }
 
+  // ---------- Google Sheets Cloud Sync ----------
+  function loadSheetsConfig() {
+    try {
+      const raw = localStorage.getItem(STORAGE_SHEETS_KEY);
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        return {
+          url: String(cfg.url || '').trim(),
+          pin: String(cfg.pin || '').trim(),
+          autoSync: cfg.autoSync !== false
+        };
+      }
+    } catch (_) {
+      // ignore
+    }
+    return { url: '', pin: '', autoSync: true };
+  }
+
+  let sheetsCfg = loadSheetsConfig();
+
+  function saveSheetsConfig() {
+    try {
+      localStorage.setItem(STORAGE_SHEETS_KEY, JSON.stringify(sheetsCfg));
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function setSheetsStatus(msg, mode) {
+    const el = $('sheetsStatus');
+    const badge = $('sheetsBadge');
+    if (el) {
+      el.textContent = msg;
+      el.classList.remove('ok', 'err');
+      if (mode === 'ok') el.classList.add('ok');
+      if (mode === 'err') el.classList.add('err');
+    }
+    if (badge) {
+      badge.classList.remove('connected', 'error');
+      if (mode === 'ok') {
+        badge.textContent = 'Connected';
+        badge.classList.add('connected');
+      } else if (mode === 'err') {
+        badge.textContent = 'Error';
+        badge.classList.add('error');
+      } else if (sheetsCfg.url && sheetsCfg.pin) {
+        badge.textContent = 'Ready';
+        badge.classList.add('connected');
+      } else {
+        badge.textContent = 'Off';
+      }
+    }
+  }
+
+  function syncSheetsControls() {
+    if ($('sheetsUrl')) $('sheetsUrl').value = sheetsCfg.url;
+    if ($('sheetsPin')) $('sheetsPin').value = sheetsCfg.pin;
+    if ($('sheetsAutoSync')) $('sheetsAutoSync').checked = !!sheetsCfg.autoSync;
+    if (sheetsCfg.url && sheetsCfg.pin) {
+      setSheetsStatus('Ready to sync with Google Sheets.', '');
+    }
+  }
+
+  function readSheetsInputs() {
+    sheetsCfg.url = ($('sheetsUrl').value || '').trim();
+    sheetsCfg.pin = ($('sheetsPin').value || '').trim();
+    sheetsCfg.autoSync = $('sheetsAutoSync').checked;
+    saveSheetsConfig();
+  }
+
+  function hasValidSheetsCfg() {
+    return /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(\?.*)?$/.test(sheetsCfg.url) && sheetsCfg.pin.length > 0;
+  }
+
+  async function sheetsGet(action) {
+    const sep = sheetsCfg.url.includes('?') ? '&' : '?';
+    const url = `${sheetsCfg.url}${sep}action=${encodeURIComponent(action)}&pin=${encodeURIComponent(sheetsCfg.pin)}`;
+    const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+    const text = await res.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (_) {
+      throw new Error('Invalid response. Deploy settings mein "Anyone" check karein.');
+    }
+    if (!data.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  }
+
+  async function sheetsPost(payload) {
+    // Use text/plain to avoid CORS preflight OPTIONS on Google Apps Script
+    const res = await fetch(sheetsCfg.url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, pin: sheetsCfg.pin })
+    });
+    const text = await res.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (_) {
+      throw new Error('Invalid response. Deploy settings mein "Anyone" check karein.');
+    }
+    if (!data.ok) throw new Error(data.error || 'Save failed');
+    return data;
+  }
+
+  async function pushBillToSheet(bill) {
+    if (!hasValidSheetsCfg()) return false;
+    const vendor = DATA.vendors[bill.snapshot.vendorId] || DATA.vendors.aadhunik;
+    const totals = computeTotals(bill.snapshot.items, bill.snapshot.autoRoundOff);
+    const customerShort = (bill.snapshot.customerAddress.split('\n')[1] || bill.snapshot.customerName || 'Customer')
+      .replace(/,$/, '')
+      .trim();
+
+    await sheetsPost({
+      action: 'save',
+      firmName: vendor.name,
+      customerShort,
+      totalAmount: totals.finalGrand,
+      bill
+    });
+    return true;
+  }
+
+  async function pullBillsFromSheet(silent) {
+    if (!hasValidSheetsCfg()) {
+      if (!silent) setSheetsStatus('Valid Google Apps Script URL aur Secret PIN daalein.', 'err');
+      return;
+    }
+    try {
+      if (!silent) setSheetsStatus('Google Sheet se bills load ho rahe hain...', '');
+      const data = await sheetsGet('list');
+      const remoteBills = Array.isArray(data.bills) ? data.bills : [];
+
+      // Merge remote & local bills by id (keep newest)
+      const byId = new Map();
+      getSavedBills().forEach((b) => byId.set(b.id, b));
+      remoteBills.forEach((rb) => {
+        rb.synced = true;
+        byId.set(rb.id, rb);
+      });
+
+      const merged = Array.from(byId.values())
+        .sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))
+        .slice(0, 100);
+
+      setSavedBills(merged);
+      renderSavedBills();
+      setSheetsStatus(`Synced! Google Sheet mein ${remoteBills.length} bill${remoteBills.length === 1 ? '' : 's'} mile.`, 'ok');
+      if (!silent) showToast(`Loaded ${remoteBills.length} bills from Google Sheet`);
+    } catch (err) {
+      setSheetsStatus('Sync error: ' + err.message, 'err');
+      if (!silent) showToast('Sheet sync failed');
+    }
+  }
+
   function renderSavedBills() {
     const bills = getSavedBills();
     $('savedCount').textContent = `${bills.length} saved`;
@@ -454,10 +613,11 @@
     container.innerHTML = bills
       .map((b) => {
         const totals = computeTotals(b.snapshot.items, b.snapshot.autoRoundOff);
+        const cloudTag = b.synced ? `<span class="cloud-tag" title="Saved in Google Sheet">Sheet</span>` : '';
         return `
           <div class="saved-item">
             <div class="saved-item-main" data-load-saved="${escapeHtml(b.id)}">
-              <div class="saved-item-title">${escapeHtml(b.label)}</div>
+              <div class="saved-item-title">${escapeHtml(b.label)}${cloudTag}</div>
               <div class="saved-item-sub">${escapeHtml(formatDisplayDate(b.snapshot.date))} · ${b.snapshot.items.length} items · ₹${formatMoney(totals.finalGrand)}</div>
             </div>
             <button type="button" class="icon-btn-del" data-del-saved="${escapeHtml(b.id)}" title="Delete saved bill">✕</button>
@@ -779,21 +939,68 @@
       window.print();
     });
 
-    // Save draft to Saved Bills list
-    $('btnSaveDraft').addEventListener('click', () => {
+    // Save draft to Saved Bills list (+ Google Sheet if connected)
+    $('btnSaveDraft').addEventListener('click', async () => {
       const bills = getSavedBills();
       const vendor = DATA.vendors[state.vendorId] || DATA.vendors.aadhunik;
       const buyerShort = (state.customerAddress.split('\n')[1] || state.customerName || 'Customer').replace(/,$/, '').trim();
       const label = `${state.docNoLabel} ${state.docNo || '-'} · ${buyerShort} (${vendor.shortName})`;
-      bills.unshift({
+      const bill = {
         id: 'bill_' + Date.now(),
         label,
         savedAt: new Date().toISOString(),
+        synced: false,
         snapshot: JSON.parse(JSON.stringify(state))
-      });
-      setSavedBills(bills.slice(0, 25));
+      };
+      bills.unshift(bill);
+      setSavedBills(bills.slice(0, 100));
       renderSavedBills();
-      showToast('Bill saved to history!');
+
+      if (sheetsCfg.autoSync && hasValidSheetsCfg()) {
+        setSheetsStatus('Google Sheet mein save ho raha hai...', '');
+        try {
+          await pushBillToSheet(bill);
+          const updated = getSavedBills().map((b) => (b.id === bill.id ? { ...b, synced: true } : b));
+          setSavedBills(updated);
+          renderSavedBills();
+          setSheetsStatus('Saved in Google Sheet!', 'ok');
+          showToast('Saved locally & Google Sheet!');
+        } catch (err) {
+          setSheetsStatus('Local save OK, Sheet error: ' + err.message, 'err');
+          showToast('Saved locally (Sheet sync failed)');
+        }
+      } else {
+        showToast('Bill saved to history!');
+      }
+    });
+
+    // Google Sheets Sync Controls
+    ['sheetsUrl', 'sheetsPin', 'sheetsAutoSync'].forEach((id) => {
+      $(id).addEventListener('change', () => {
+        readSheetsInputs();
+        setSheetsStatus(hasValidSheetsCfg() ? 'Ready — "Connect & Test" dabayein.' : 'Valid URL aur Secret PIN daalein.', '');
+      });
+    });
+
+    $('btnSheetsConnect').addEventListener('click', async () => {
+      readSheetsInputs();
+      if (!hasValidSheetsCfg()) {
+        setSheetsStatus('URL https://script.google.com/macros/s/.../exec format mein aur PIN zaroori hai.', 'err');
+        return;
+      }
+      setSheetsStatus('Testing connection...', '');
+      try {
+        const res = await sheetsGet('ping');
+        setSheetsStatus(`Connected! Sheet mein ${res.count} saved bill${res.count === 1 ? '' : 's'} hain.`, 'ok');
+        showToast('Google Sheet connected!');
+      } catch (err) {
+        setSheetsStatus('Connection failed: ' + err.message, 'err');
+      }
+    });
+
+    $('btnSheetsPull').addEventListener('click', async () => {
+      readSheetsInputs();
+      await pullBillsFromSheet(false);
     });
 
     // Clear items
@@ -1036,10 +1243,19 @@
 
       const delEl = e.target.closest('[data-del-saved]');
       if (delEl) {
-        const next = getSavedBills().filter((b) => b.id !== delEl.dataset.delSaved);
+        const billId = delEl.dataset.delSaved;
+        const target = getSavedBills().find((b) => b.id === billId);
+        const next = getSavedBills().filter((b) => b.id !== billId);
         setSavedBills(next);
         renderSavedBills();
-        showToast('Saved bill deleted');
+
+        if (target && target.synced && hasValidSheetsCfg()) {
+          sheetsPost({ action: 'delete', billId })
+            .then(() => showToast('Bill deleted locally & from Sheet'))
+            .catch(() => showToast('Deleted locally (Sheet delete failed)'));
+        } else {
+          showToast('Saved bill deleted');
+        }
       }
     });
   }
@@ -1047,8 +1263,12 @@
   // ---------- Init ----------
   populateSelects();
   syncFormControls();
+  syncSheetsControls();
   renderCatalog();
   renderSavedBills();
   renderInvoice();
   bindEvents();
+  if (hasValidSheetsCfg()) {
+    pullBillsFromSheet(true);
+  }
 })();

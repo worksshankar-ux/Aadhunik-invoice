@@ -561,6 +561,81 @@ textarea {
   gap: 6px;
 }
 
+.card-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill-cloud {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.pill-cloud.connected {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.pill-cloud.error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.field-center-end {
+  justify-content: flex-end;
+}
+
+.toggle-chip-full {
+  height: 33px;
+  justify-content: flex-start;
+}
+
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sync-actions .btn {
+  flex: 1 1 130px;
+}
+
+.sync-status {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  word-break: break-word;
+}
+
+.sync-status.ok {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.sync-status.err {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.cloud-tag {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #dcfce7;
+  color: #166534;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
 .saved-empty {
   font-size: 12px;
   color: var(--text-muted);
