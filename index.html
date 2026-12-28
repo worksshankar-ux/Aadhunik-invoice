@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Invoice &amp; Quotation Builder — Map Reading Catalogue 2026-27</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Toolbar (Hidden on Print) -->
+  <header class="app-bar no-print">
+    <div class="app-bar-left">
+      <div class="brand-mark" aria-hidden="true">₹</div>
+      <div class="brand-text">
+        <h1>Invoice &amp; Quotation Builder</h1>
+        <p>Map Reading Catalogue 2026–27 Rates</p>
+      </div>
+    </div>
+
+    <div class="mobile-tabs" role="tablist" aria-label="View mode">
+      <button type="button" class="tab-btn active" data-tab="editor" role="tab" aria-selected="true">Edit &amp; Items</button>
+      <button type="button" class="tab-btn" data-tab="preview" role="tab" aria-selected="false">Invoice Preview</button>
+    </div>
+
+    <div class="app-bar-actions">
+      <button type="button" id="btnSaveDraft" class="btn btn-secondary" title="Save bill to browser history">
+        <span class="btn-icon" aria-hidden="true">💾</span>
+        <span class="btn-label">Save</span>
+      </button>
+      <button type="button" id="btnClear" class="btn btn-secondary" title="Clear all line items">
+        <span class="btn-icon" aria-hidden="true">🧹</span>
+        <span class="btn-label">Clear</span>
+      </button>
+      <button type="button" id="btnPrint" class="btn btn-primary" title="Print or Save as PDF">
+        <span class="btn-icon" aria-hidden="true">🖨</span>
+        <span>Print / PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Responsive Workspace -->
+  <main class="workspace" data-active-tab="editor">
+    <!-- LEFT: Editor & Catalogue Panel (Hidden on Print) -->
+    <aside class="editor-panel no-print" aria-label="Invoice Editor Controls">
+
+      <!-- Section 1: Firm & Preset Loader -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Firm &amp; Template</h2>
+          <span class="pill">PDF Rates</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="vendorSelect">Supplier Firm (Header &amp; Rates)</label>
+            <select id="vendorSelect"></select>
+          </div>
+
+          <div class="field span-2">
+            <div class="field-inline-action">
+              <label for="presetSelect">Load PDF Sample Bill</label>
+              <button type="button" id="btnApplyVendorRates" class="link-btn" title="Update all catalogue items in the bill to current firm's PDF rates">
+                Sync firm rates
+              </button>
+            </div>
+            <div class="preset-row">
+              <select id="presetSelect"></select>
+              <button type="button" id="btnLoadPreset" class="btn btn-outline btn-sm">Load</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="docType">Document Title</label>
+            <select id="docType">
+              <option value="INVOICE">INVOICE</option>
+              <option value="TAX INVOICE">TAX INVOICE</option>
+              <option value="QUOTATION">QUOTATION</option>
+              <option value="PROFORMA INVOICE">PROFORMA INVOICE</option>
+              <option value="BILL OF SUPPLY">BILL OF SUPPLY</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="docNoLabel">No. Label</label>
+            <select id="docNoLabel">
+              <option value="Invoice No">Invoice No</option>
+              <option value="Quotation No">Quotation No</option>
+              <option value="Ref">Ref</option>
+              <option value="Ser No.">Ser No.</option>
+              <option value="Bill No">Bill No</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="docNo">Document No.</label>
+            <input type="text" id="docNo" placeholder="e.g. 877" />
+          </div>
+
+          <div class="field">
+            <label for="docDate">Dated</label>
+            <input type="date" id="docDate" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Buyer / Customer Details -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Buyer Details (M/S)</h2>
+        </div>
+
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="customerName">M/S / To</label>
+            <input type="text" id="customerName" placeholder="The Commandant," />
+          </div>
+
+          <div class="field span-2">
+            <label for="customerAddress">Address</label>
+            <textarea id="customerAddress" rows="3" placeholder="The Edn Officer,&#10;Assam Regimental Centre,&#10;C/o 99 APO"></textarea>
+          </div>
+
+          <div class="field span-2">
+            <label for="greetingLine">Opening Line</label>
+            <input type="text" id="greetingLine" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Table Columns & Options -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Columns &amp; Billing Options</h2>
+        </div>
+
+        <div class="toggle-grid">
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggleMedium" />
+            <span>Medium</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggleDiscount" />
+            <span>Discount %</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggleGst" />
+            <span>GST %</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggleRoundOff" />
+            <span>Round Off</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggleWords" />
+            <span>Amt in Words</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggleSubTotal" />
+            <span>Subtotal Row</span>
+          </label>
+        </div>
+
+        <div class="form-grid mt-sm">
+          <div class="field span-2">
+            <label for="noteText">Note</label>
+            <input type="text" id="noteText" />
+          </div>
+          <div class="field span-2">
+            <label for="termsText">Terms &amp; Conditions (one per line)</label>
+            <textarea id="termsText" rows="3"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Catalogue Picker -->
+      <section class="card">
+        <div class="card-head">
+          <h2 id="catalogHeading">Catalogue Items</h2>
+          <span class="muted-small" id="catalogCount">0 items</span>
+        </div>
+
+        <div class="catalog-search-row">
+          <input type="search" id="catalogSearch" placeholder="Search item (e.g. 3D, HC Verma, GPS, BFC)..." />
+          <button type="button" id="btnAddCategory" class="btn btn-outline btn-sm" title="Add all currently filtered items">Add All</button>
+        </div>
+
+        <div id="categoryPills" class="category-pills" role="tablist" aria-label="Filter items by category"></div>
+
+        <div id="catalogList" class="catalog-list"></div>
+      </section>
+
+      <!-- Section 5: Add Custom Item -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Add Custom Item</h2>
+        </div>
+
+        <form id="customItemForm" class="form-grid">
+          <div class="field span-2">
+            <label for="customName">Nomenclature / Item Name</label>
+            <input type="text" id="customName" placeholder="e.g. Map Reading Scale Set" required />
+          </div>
+          <div class="field">
+            <label for="customUnit">A/U</label>
+            <input type="text" id="customUnit" value="Nos" placeholder="Nos / Set / Pkt" />
+          </div>
+          <div class="field">
+            <label for="customMedium">Medium</label>
+            <input type="text" id="customMedium" placeholder="Optional" />
+          </div>
+          <div class="field">
+            <label for="customPrice">Price (₹)</label>
+            <input type="number" id="customPrice" min="0" step="0.01" placeholder="0.00" required />
+          </div>
+          <div class="field">
+            <label for="customQty">Qty</label>
+            <input type="number" id="customQty" min="1" step="1" value="1" required />
+          </div>
+          <div class="field">
+            <label for="customDiscount">Discount %</label>
+            <input type="number" id="customDiscount" min="0" max="100" step="0.1" value="0" />
+          </div>
+          <div class="field">
+            <label for="customGst">GST % / Text</label>
+            <input type="text" id="customGst" value="-" placeholder="e.g. 18 or Included" />
+          </div>
+          <div class="span-2">
+            <button type="submit" class="btn btn-primary btn-block">+ Add Item to Invoice</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Section 6: Saved Invoices -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Saved Bills</h2>
+          <span class="muted-small" id="savedCount">0 saved</span>
+        </div>
+        <div id="savedList" class="saved-list"></div>
+      </section>
+    </aside>
+
+    <!-- RIGHT: Live Printable A4 Invoice Preview -->
+    <section class="preview-panel" aria-label="Printable Invoice Preview">
+      <div class="preview-toolbar no-print">
+        <span class="preview-hint-inline">Full A4 Sheet Preview (desktop jaisa exact size)</span>
+        <div class="zoom-controls" aria-label="Preview zoom">
+          <button type="button" id="btnZoomFit" class="zoom-btn active" title="Fit full A4 sheet to screen">Fit A4</button>
+          <button type="button" id="btnZoomOut" class="zoom-btn" title="Zoom out">−</button>
+          <span id="zoomLabel" class="zoom-label">100%</span>
+          <button type="button" id="btnZoomIn" class="zoom-btn" title="Zoom in">+</button>
+          <button type="button" id="btnZoomFull" class="zoom-btn" title="Actual 100% A4 size (scrollable)">100%</button>
+        </div>
+      </div>
+
+      <div id="sheetScroll" class="sheet-scroll">
+        <div id="sheetScaleStage" class="sheet-scale-stage">
+          <div id="sheetScaleInner" class="sheet-scale-inner">
+            <article id="invoiceSheet" class="invoice-sheet layout-boxed-split" aria-live="polite">
+              <!-- Dynamically rendered by app.js -->
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification (Hidden on Print) -->
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
